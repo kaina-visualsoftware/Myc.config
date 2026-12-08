@@ -1,0 +1,52 @@
+name: Manter Supabase ativo
+
+on:
+  schedule:
+    # Executa a cada 4 dias, às 03:17 UTC (dias 1, 5, 9, ... do mês).
+    # O intervalo máximo entre execuções fica em até 4 dias, inclusive na virada do mês.
+    - cron: '17 3 */4 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Consulta de leitura no catálogo
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validar configuração
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" || { echo "::error::O secret VITE_SUPABASE_URL não está configurado."; exit 1; }
+          test -n "$SUPABASE_ANON_KEY" || { echo "::error::O secret VITE_SUPABASE_ANON_KEY não está configurado."; exit 1; }
+
+      - name: Consultar um parâmetro (somente leitura)
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          url="${SUPABASE_URL%/}/rest/v1/parametros?select=id&limit=1"
+
+          curl \
+            --silent \
+            --show-error \
+            --fail \
+            --retry 3 \
+            --retry-delay 10 \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --output /dev/null \
+            --write-out 'Consulta concluída: HTTP %{http_code}\n' \
+            --header "apikey: $SUPABASE_ANON_KEY" \
+            --header "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            --header "Accept: application/json" \
+            "$url"
